@@ -1,0 +1,48 @@
+name: douban sync
+
+# 每天北京时间 09:00（UTC 01:00）自动同步，也可在 Actions 页面手动触发
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 清空旧数据，避免已取消标记的残留
+      - name: Reset data directory
+        run: |
+          rm -rf ./data
+          mkdir -p ./data
+
+      # 使用 somkanel/douban-sync-action 拉取豆瓣观影记录
+      - name: Movie Sync
+        uses: somkanel/douban-sync-action@v1.0.0
+        with:
+          id: ${{ secrets.DOUBAN_ID }}          # 豆瓣用户 ID，存到 Secrets
+          type: movie
+          format: json
+          dir: ./data
+        env:
+          DOUBAN_COOKIE: ${{ secrets.DOUBAN_COOKIE }}   # 含 dbcl2 的完整 Cookie
+
+      # 有变动才提交，避免无意义 commit
+      - name: Commit and Push
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add ./data
+          if ! git diff-index --quiet HEAD; then
+            git commit -m "chore: sync douban movie data"
+            git push
+            echo "Changes pushed successfully."
+          else
+            echo "No changes to commit."
+          fi
